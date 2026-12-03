@@ -377,13 +377,14 @@ function uc_clearance_config_info() {
  *   If TRUE, reduce stock numbers by items that are currently in the cart.
  * @return array | NULL
  *   An array containing string and numerical description of stock levels, text
- *   and numeric, or null if stock isn't being tracked. Elements are:
- *   - level: the stock level if the product itself is tracked (no options).
+ *   and numeric, or NULL if stock isn't being tracked. Elements are:
+ *   - level: the stock level if the product itself is tracked (no options);
+ *     not set if the base product isn't tracked (e.g., if options are).
  *   - options: present only if there are multiple options for the product.
  *       Contains stock quantities keyed by SKU:
  *     - name: the name of the option.
  *     - level: the stock level of the option.
- *   - total: the total number of the product available across all options.
+ *   - total_level: the total number of the product available across all options.
  *   - avail: a text string stating the available stock (lists numbers for all
  *       available options if the product has options).
  */
@@ -396,11 +397,11 @@ function _uc_clearance_stock_info($node, $remove_cart_items = FALSE) {
     ', array(':nid' => $node->nid))
     ->fetchCol();;
   if (empty($skus)) {
-    // No options, see if the product is tracked.
+    // No options, see if the base product is tracked.
     $level = uc_stock_level($node->model);
-    if (is_numeric($level)) {
-      $stock_info['level'] = (integer) $level;
-      $stock_info['total_level'] = (integer) $level;
+    if ($level !== FALSE) {
+      $stock_info['level'] = (int) $level;
+      $stock_info['total_level'] = (int) $level;
     }
   }
   else {
@@ -410,7 +411,7 @@ function _uc_clearance_stock_info($node, $remove_cart_items = FALSE) {
     foreach ($skus as $sku) {
       $name = _uc_clearance_lookup_option_name($sku);
       $level = uc_stock_level($sku);
-      if (is_numeric($level)) {
+      if ($level !== FALSE) {
         if ($level > 0) {
           $total_level += $level; // don't accumulate negative stock
         }
@@ -420,7 +421,7 @@ function _uc_clearance_stock_info($node, $remove_cart_items = FALSE) {
         );
       }
     }
-    $stock_info['total_level'] = (integer) $total_level;
+    $stock_info['total_level'] = (int) $total_level;
   }
   if (!isset($stock_info['level']) && !isset($stock_info['options'])) {
     // The product isn't tracked and it has no tracked options.
@@ -434,7 +435,7 @@ function _uc_clearance_stock_info($node, $remove_cart_items = FALSE) {
       if ($cart_item->nid == $node->nid) {
         $model = $cart_item->model;
         $qty = $cart_item->qty;
-        if ($node->model == $model) {
+        if ($node->model == $model && isset($stock_info['level'])) {
           $stock_info['level'] -= $qty;
           $stock_info['total_level'] -= $qty;
         }
